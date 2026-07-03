@@ -1,0 +1,110 @@
+global_args:
+  device: cuda
+  seed: 17142702317048781278
+scan_population_times: data/loss_scan_times.npy
+data:
+  train:
+    type: system
+    data_dir: data/experiment
+    filename: data2d/nileblue_ethanol.h5
+    data_in_memory: false
+    axes_keys:
+    - ttw/t2
+    - ttw/w3
+    - ttw/t1
+    spectra_key: ttw/S
+    select_dim: 0
+    norm_method: first
+    axes_order:
+    - 1
+    - 2
+    - 0
+    auxiliary_spectra:
+      linear_absorption: data/experiment/data1d/linear_absorption.pkl
+      spec_dens: data/experiment/data1d/spec_dens_eVfs.pkl
+      pulse_profile:
+        filename: data/experiment/data1d/pulse_spectral_profile.pkl
+model:
+  name: GMM
+  num_gaussians: 100
+  centers: null
+  spreads: null
+  amplitudes: null
+  spreads_mean: 0.01
+  spreads_std: 0.001
+  amplitudes_mean: 0.03
+  amplitudes_std: 0.01
+  calculate_spectral_density_fn: absoluteGaussianSpectralDensity
+  spectral_density_axis:
+  - 0
+  - 4000
+  - 4000
+  time_axes: even_split
+  wegav: weighted_freqs
+  detach_wegav: false
+  phase_parameters: null
+  load_ckpt: null
+  norm_t2: first
+  centers_from_distribution: data/ir_prob_dist.npy
+training:
+  checkpointing:
+    _target_: gmm2des.training.checkpointer.Checkpointer
+    criteria:
+      train/2DES_loss:
+      - min
+      - 5
+      train/linear_absorption_loss:
+      - min
+      - 1
+    save_dir: ./checkpoints
+  dataloader_args:
+    batch_size: 2
+    shuffle: true
+  logging:
+    _target_: wandb
+    project: GMM_2DES
+    save_dir: ./
+    name: experiment/version_20
+  loss:
+    loss_fn_map:
+      2DES:
+      - SSIM
+      - {}
+  training_args:
+    num_epochs: 2000
+    split_args:
+      splits_filename: null
+      splits_dict:
+        train:
+        - 140
+        - 200
+        val: []
+        test: []
+      splits:
+      - 0.8
+      - 0.1
+      - 0.1
+      split_on_value: true
+    optimizer:
+      _target_: torch.optim.Adam
+      lr: 0.001
+    lr_scheduler:
+      _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+      mode: min
+      factor: 0.5
+      patience: 100
+      threshold: 1.0e-07
+      cooldown: 0
+      min_lr: 0.001
+    stop_threshold:
+      train: 1.0e-30
+    model_forward:
+      model_forward_fn: realMultidimSpectrumPulseProfileWithLinearAbsorption
+      model_forward_args:
+        domain: ttw
+        return_axes: true
+    data_forward:
+      data_forward_fn: realMultidimSpectrumWithLinearAbsorption
+      data_forward_args: {}
+    parse_train_component_fn: parseMultiDimFwdArgs
+  load_ckpt: null

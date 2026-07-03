@@ -1,0 +1,15 @@
+defaults:
+  - _self_
+  - data/train: multidim_default
+  - model: gmm
+  - training/checkpointing: default
+  - training/dataloader_args: default
+  - training/logging: default
+  - training/loss: ssim
+  - training/training_args: default
+
+global_args:
+  device: cuda
+  seed: null
+
+scan_population_times: "path/to/data/loss_scan_times.npy"

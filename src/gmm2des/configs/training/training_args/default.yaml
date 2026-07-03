@@ -1,0 +1,31 @@
+num_epochs: 2000 # Number of epochs to train the model for.
+split_args:
+  splits_filename: null # Filename for the splits to be used for splitting the data. If null, splits will be generated based on the specified ratios in the training configuration. Expected to be a file containing a dictionary with keys "train", "val", and "test" mapping to lists of indices for the respective splits. Expected file type is .npy, .pkl, or .pickle.
+  splits_dict: # An optional dictionary containing the splits to be used for splitting the data. If null, splits will be generated based on the specified ratios in the training configuration. This argument is ignored if splits_filename is provided. Expected to have keys "train", "val", and "test" mapping to lists of indices/values for the respective splits.
+    train: [200]
+    val: []
+    test: []
+  splits: [0.8, 0.1, 0.1] # A list containing the ratios for splitting the data into training, validation, and testing sets, respectively. The ratios should sum to 1.0. If splits_filename is provided, this argument will be ignored.
+  split_on_value: true # Whether to split the data based on values along the selected axis instead of indices. If true, the splits specified in splits_filename or splits_dict are expected to be values along the selected axis, and the function will find the indices corresponding to those values for splitting the data. If false, the splits specified in splits_filename or splits_dict are expected to be indices for splitting the data. This argument is ignored if splits_filename or splits_dict is not provided.
+optimizer:
+  _target_: torch.optim.Adam
+  lr: 1e-3 # Learning rate for the optimizer.
+  custom_lrs: {'amplitudes':1e-2} # A dictionary specifying custom learning rates for specific parameters of the model.
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.ReduceLROnPlateau
+  mode: min # Whether to minimize or maximize the monitored metric. Should be either "min" or "max".
+  factor: 0.5 # Factor by which to reduce the learning rate when the monitored metric has stopped improving.
+  patience: 100 # Number of epochs with no improvement after which to reduce the learning rate.
+  threshold: 1e-7 # Threshold for measuring the new optimum, to only focus on significant changes.
+  cooldown: 0 # Number of epochs to wait before resuming normal operation after the learning rate has been reduced.
+  min_lr: 1e-3 # Minimum learning rate to reduce to.
+stop_threshold: # Threshold for stopping training based on the change in the specified metric. If the change in the metric is less than this threshold, training will be stopped. This should be a dictionary where the keys are the names of the metrics to monitor (as returned in epoch_losses) and the values are the corresponding thresholds for stopping.
+  train: 1e-30 # No stopping threshold for training loss. -- "train" key is unused
+model_forward:
+  model_forward_fn: 'realMultidimSpectrum' # Name of the function to use for the forward pass of the model. Should be a function defined in gmm2des.utils.model.forward_fns
+  model_forward_args: # Additional arguments to pass to the model forward function during the forward pass. Should be a dictionary of argument names and values.
+    domain: 'ttw'
+data_forward:
+  data_forward_fn: 'realMultidimSpectrum' # Name of the function to use for the forward pass of the data. Should be a function defined in gmm2des.utils.data.forward_fns
+  data_forward_args: {} # Additional arguments to pass to the data forward function during the forward pass. Should be a dictionary of argument names and values.
+parse_train_component_fn: 'parseMultiDimFwdArgs'

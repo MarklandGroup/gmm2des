@@ -1,0 +1,10 @@
+type: system # Type of data to load.
+data_dir: 'path/to/data' # Path to the directory containing the training data files. If null, filename should be absolute.
+filename: null # Path to the training data file. Can be relative to data_dir if data_dir is specified.
+data_in_memory: false # Whether to load the entire dataset into memory. Set to true for faster access if the dataset fits in memory.
+axes_keys: ['ttw/t2','ttw/w3','ttw/t1'] # Keys in the data file that specify the axes of the data.
+spectra_key: 'ttw/S' # Key in the data file that specifies the spectra data.
+select_dim: 0 # The dimension along which to select the spectra data for training. For example, if spectra data is of shape (N0, N1, ..., Nk) and select_dim=0, then the spectra data used for training will be of shape (N1, ..., Nk) by selecting the first dimension.
+norm_method: "first" # The method to use for normalizing the spectra data. Can be "first" to normalize by the first value along the selected dimension, "max" to normalize by the maximum value along the selected dimension, or None to not apply any normalization.
+axes_order: [1,2,0] # The order of the axes in the multidimensional spectra data. If null, assumes the order of axes is ascending (i.e., axes is [t1, t2, ..., tk] for spectra of shape (N0, N1, ..., Nk)). If provided, should be a list of integers specifying the order of the axes in the multidimensional spectra data in spectroscopic terms. For example, if spectra is of shape (t2, t3, t1), then axes_order should be [1, 2, 0] to indicate that the first axis of spectra corresponds to t2, the second axis corresponds to t3, and the third axis corresponds to t1.
+auxiliary_spectra: null # (Optional) A dictionary specifying any auxiliary spectra to include in the dataset. The keys should be descriptive names for the spectra (e.g., "linear_absorption"), and the values should be filenames that contain (x, y) data for the spectra. This needs linear absorption when using linear loss.

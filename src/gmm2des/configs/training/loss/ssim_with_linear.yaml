@@ -1,0 +1,6 @@
+loss_fn_map: 
+  2DES: [SSIM, {}]
+  linear_absorption: [RootMeanSquaredError, {norm: true, min_zero: true}]
+loss_fn_weights:
+  2DES: 1.0
+  linear_absorption: 5.0

@@ -1,0 +1,83 @@
+defaults:
+  - _self_
+
+device: cuda                  # "cuda" uses a GPU if available, otherwise falls back to CPU
+
+load_info:
+  run_dirs: ???              # required, pass via CLI: load_info.run_dir=logs/version_0 or load_info.run_dirs=[logs/version_0, logs/version_1]
+  t2_values: [100, 200, 500]
+  filter_options: [{}]       # list of dicts, one for each run_dir, e.g. [{"t2_min": 100, "t2_max": 500}, {"t2_min": 200, "t2_max": 400}]
+
+linear_plot_options:
+  save_name: null           # e.g. figures/linear.pdf or null for plt.show()
+  show_inset: true
+  show_legend: true
+  label_size: 21
+  tick_size: 15
+  fig_size: [10, 7.5]
+  inset_pos: [0.6, 0.4, 0.3, 0.3]
+  line_options:
+    - label: Reference
+      color: lightgrey
+      style: shaded
+    - label: "Mean $J(\\omega)$ (One $t_2$)"
+      color: C1
+      linestyle: "-"
+      style: line
+    - label: "Mean $J(\\omega)$ (Two $t_2$s)"
+      color: C2
+      linestyle: "-."
+      style: line
+  ax_options:
+    xlim: [0, 4000]
+    ylim: [0, "max+10%"]
+    xlabel: "Frequency (cm$^{-1}$)"
+    ylabel: "Intensity (eV$^{2}\\cdot$fs)"
+  inset_line_options:
+    - label: Reference
+      color: lightgrey
+      style: shaded
+    - label: "Mean $J(\\omega)$ (One $t_2$)"
+      color: C1
+      linestyle: "-"
+      style: line
+    - label: "Mean $J(\\omega)$ (Two $t_2$s)"
+      color: C2
+      linestyle: "-."
+      style: line
+  inset_ax_options:
+    title: null
+    xlim: paper_fig
+    xticks: null
+    xlabel: "Frequency ($10^3$ cm$^{-1}$)"
+    ylabel: "Intensity (a.u.)"
+    ylim: [0, 1.1]
+    yticks: []
+
+multidim_plot_options:
+  save_name: null           # e.g. figures/2des.pdf or null for plt.show()
+  xlim: [2.25, 4.25]
+  ylim: [2.25, 4.25]
+  lims_in_wn: false
+  domain: wtw
+  reference_name: Reference
+  model_name: GMM
+  show_colorbar: true
+  plot_wn: true
+  num_decimals: 2
+  normalize: true
+  figure_kwargs:
+    cmap: seismic
+    extend: both
+    levels: [-1, 1, 32]       # [min, max, n] passed to np.linspace
+  ax_kwargs: {}
+
+intensity_trace_options:
+  save_name: null             # e.g. figures/trace.pdf or null for plt.show()
+  trace_point: null           # [w1, w3] in eV; null → peak of the earliest t2 frame
+  t2_values: [0, 510, 10]  # population times for the trace (may differ from load_info.t2_values)
+  batch_size: 32
+  show_legend: true
+  label_size: 21
+  tick_size: 15
+  fig_size: [10, 7.5]

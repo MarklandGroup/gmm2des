@@ -1,0 +1,3 @@
+_target_: gmm2des.training.checkpointer.Checkpointer
+criteria: {'train/2DES_loss':['min',5], 'train/linear_absorption_loss':['min',1]} # Dictionary specifying the metrics to monitor for checkpointing and whether to minimize or maximize them. The keys should be the metric names as they appear in the logs, and the values should be tuples of the form (mode, save_top_k) where mode is either "min" or "max" to indicate whether to minimize or maximize the metric, and save_top_k is an integer specifying how many of the best checkpoints to save based on that metric.
+save_dir: "./checkpoints" # Directory where the checkpoints will be saved.

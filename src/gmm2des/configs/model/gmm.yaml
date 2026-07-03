@@ -1,0 +1,19 @@
+name: GMM
+num_gaussians: 100 # Number of Gaussian components to use in the model. If centers, spreads, or amplitudes are specified as lists or files, this parameter is ignored.
+centers: null # File specifying the centers of the Gaussians. If null, random centers will be created using rand.
+centers_from_distribution: 'path/to/data/ir_prob_dist.npy' # File specifying the distribution to sample the centers of the Gaussians from. If null, random centers will be created using rand.
+spreads: null # File specifying the spreads of the Gaussians. If null, random spreads will be created using normal distribution with spreads_mean and spreads_std parameters.
+amplitudes: null # File specifying the amplitudes of the Gaussians. If null, random amplitudes will be created using normal distribution with amplitudes_mean and amplitudes_std parameters.
+spreads_mean: 1e-2 # Mean value for generating random spreads if spreads is an integer. Not used if spreads is specified.
+spreads_std: 1e-3 # Standard deviation for generating random spreads if spreads is an integer. Not used if spreads is specified.
+amplitudes_mean: 3e-2 # Mean value for generating random amplitudes if amplitudes is an integer. Not used if amplitudes is specified.
+amplitudes_std: 1e-2 # Standard deviation for generating random amplitudes if amplitudes is an integer. Not used if amplitudes is specified.
+calculate_spectral_density_fn: absoluteGaussianSpectralDensity # Name of function to calculate spectral density from the Gaussian components.
+spectral_density_axis: [0, 4000, 4000] # Axis along which to calculate the spectral density.
+time_axes: even_split # List of axes for the multidimensional spectra.
+wegav: weighted_freqs # Value of the average energy gap for the system., or "weighted_freqs" to use weighted average of linear absorption spectrum.
+detach_wegav: false # Whether to detach wegav from the computational graph during training.
+phase_parameters: null # Parameters for calculating the phase of the spectra, if applicable.
+load_ckpt: null # Path to a checkpoint file to load the model weights from. Optional.
+norm_t2: first # Time along the population time axis to normalize the spectra at. Should be a value along the population time axis specified in time_axes. If null, no normalization will be applied.
+precompute_lineshape: false # Whether to precompute the lineshape bases for the spectral density calculation. If false, the legacy integrand-based method will be used, which is less efficient but uses less memory.

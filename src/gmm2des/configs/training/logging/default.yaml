@@ -1,0 +1,2 @@
+_target_: torch.utils.tensorboard.SummaryWriter # Only supporting tensorboard for now
+log_dir: "./" # Directory where the logs will be saved.

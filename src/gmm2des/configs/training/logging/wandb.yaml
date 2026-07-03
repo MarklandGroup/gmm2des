@@ -1,0 +1,4 @@
+_target_: wandb
+project: "GMM_2DES" # Wandb project name
+save_dir: "./" # Directory where the logs will be saved.
+name: null

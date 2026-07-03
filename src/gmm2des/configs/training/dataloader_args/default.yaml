@@ -1,0 +1,4 @@
+batch_size: 32 # Batch size for the dataloader.
+shuffle: true # Whether to shuffle the data at the beginning of each epoch.
+pin_memory: true # Pin CPU tensors in page-locked memory for faster GPU transfers (no-op on CPU).
+num_workers: 4 # Workers for parallel data loading. Set to 0 if you hit multiprocessing issues.

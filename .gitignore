@@ -1,0 +1,11 @@
+**/__pycache__/
+*.pyc
+*.egg-info
+.venv
+**/interactive/
+.git
+.ruff_cache/
+.ty_cache/
+.pytest_cache/
+.DS_Store
+mutagen*
