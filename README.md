@@ -14,6 +14,7 @@
 - [Loss Functions](#loss-functions)
 - [Configuration System](#configuration-system)
 - [Installation](#installation)
+- [Data & Git LFS](#data--git-lfs)
 - [Usage](#usage)
 - [Examples](#examples)
 - [Units and Conventions](#units-and-conventions)
@@ -28,11 +29,7 @@
 Within Mukamel's second-order cumulant (Gaussian fluctuation) approximation, the lineshape function $g(t)$ is obtained from $J(\omega)$ by numerical integration of:
 
 $$
-g(t)=\frac{1}{\pi}\int_0^\infty\mathrm{d}\omega\frac{J(\omega)}{\omega^2}
-\left\{
-    \coth\left(\frac{\beta\hbar\omega}{2}\right)\left[1-\cos(\omega t)\right]
-    - i\left[\omega t-\sin(\omega t)\right]
-\right\}
+g(t)=\frac{1}{\pi}\int_0^\infty\mathrm{d}\omega\frac{J(\omega)}{\omega^2}\left\lbrace\coth\left(\frac{\beta\hbar\omega}{2}\right)\left[1-\cos(\omega t)\right] - i\left[\omega t-\sin(\omega t)\right]\right\rbrace
 $$
 
 The four Liouville-pathway response functions $(R_1,R_2,R_3,R_4)$ are then constructed from $g(t)$ evaluated at combinations of the three time intervals, and the 2DES $S(t_1,t_2,\omega_3)$ spectrum is obtained by Fourier transformation along $t_3$. The frequency-frequency correlation map $S(\omega_1,t_2,\omega_3)$ is obtained by a second Fourier transform across $t_1$.
@@ -143,6 +140,39 @@ uv sync --group dev
 ```
 
 The package installs two CLI entry points: `gmm2des_train` and `gmm2des_loss_scan`.
+
+---
+
+## Data & Git LFS
+
+The 2DES reference datasets (`data/*/data2d/*.h5`, ~2.3 GB total) are tracked with [Git LFS](https://git-lfs.com) (see `.gitattributes`) rather than committed directly, since they're too large for a normal git object.
+
+**Install Git LFS once per machine** (before cloning, if possible):
+
+```bash
+git lfs install
+```
+
+If you already cloned before installing LFS, the `.h5` files will be small text pointers instead of real data — fetch them with:
+
+```bash
+git lfs pull
+```
+
+**To skip downloading the `.h5` files** (e.g. you only need the configs, code, or pretrained checkpoints in `data/trained_models/`), clone without smudging LFS pointers, then pull only what you need:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone <repo-url>
+cd gmm2des
+
+# Pull everything later:
+git lfs pull
+
+# ...or pull just one dataset:
+git lfs pull --include="data/gfp_water/data2d/*.h5"
+```
+
+Training and the loss scan script both expect the actual `.h5` file to be present at `data.train.filename`; running against an un-smudged pointer file will fail to load as HDF5.
 
 ---
 
