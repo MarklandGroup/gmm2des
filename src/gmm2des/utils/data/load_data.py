@@ -78,8 +78,6 @@ def loadSystemData(data_cfg: DictConfig[str, Any]) -> SystemSpectra:
     filename = data_dir / data_cfg["filename"]
 
     print(f"Loading system data from dir {data_dir} and filename {filename}...")
-    from pprint import pprint
-    pprint(f"Data config: {data_cfg}")
 
     data = loadFile(filename)  # Expects h5py file with keys that point to axes and spectra
     # Grab keys from data_cfg
