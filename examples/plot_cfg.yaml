@@ -1,15 +1,16 @@
 defaults:
   - _self_
 
-device: cuda                  # "cuda" uses a GPU if available, otherwise falls back to CPU
+device: cuda # "cuda" uses a GPU if available, otherwise falls back to CPU
 
 load_info:
-  run_dirs: ???              # required, pass via CLI: load_info.run_dir=logs/version_0 or load_info.run_dirs=[logs/version_0, logs/version_1]
+  run_dirs: ??? # required, pass via CLI: load_info.run_dir=logs/version_0 or load_info.run_dirs=[logs/version_0, logs/version_1]
   t2_values: [100, 200, 500]
-  filter_options: [{}]       # list of dicts, one for each run_dir, e.g. [{"t2_min": 100, "t2_max": 500}, {"t2_min": 200, "t2_max": 400}]
+  filter_options: [{}] # list of dicts, one for each run_dir, e.g. [{"t2_min": 100, "t2_max": 500}, {"t2_min": 200, "t2_max": 400}]
 
 linear_plot_options:
-  save_name: null           # e.g. figures/linear.pdf or null for plt.show()
+  run: true # whether to plot the linear spectra
+  save_name: null # e.g. figures/linear.pdf or null for plt.show()
   show_inset: true
   show_legend: true
   label_size: 21
@@ -55,7 +56,8 @@ linear_plot_options:
     yticks: []
 
 multidim_plot_options:
-  save_name: null           # e.g. figures/2des.pdf or null for plt.show()
+  run: true # whether to plot the multidimensional spectra
+  save_name: null # e.g. figures/2des.pdf or null for plt.show()
   xlim: [2.25, 4.25]
   ylim: [2.25, 4.25]
   lims_in_wn: false
@@ -69,13 +71,25 @@ multidim_plot_options:
   figure_kwargs:
     cmap: seismic
     extend: both
-    levels: [-1, 1, 32]       # [min, max, n] passed to np.linspace
+    levels: [-1, 1, 32] # [min, max, n] passed to np.linspace
   ax_kwargs: {}
 
 intensity_trace_options:
-  save_name: null             # e.g. figures/trace.pdf or null for plt.show()
-  trace_point: null           # [w1, w3] in eV; null → peak of the earliest t2 frame
-  t2_values: [0, 510, 10]  # population times for the trace (may differ from load_info.t2_values)
+  run: true # whether to plot the intensity trace
+  save_name: null # e.g. figures/trace.pdf or null for plt.show()
+  trace_point: null # [w1, w3] in eV; null → peak of the earliest t2 frame
+  t2_values: [0, 510, 10] # population times for the trace (may differ from load_info.t2_values)
+  batch_size: 32
+  show_legend: true
+  label_size: 21
+  tick_size: 15
+  fig_size: [10, 7.5]
+
+qbc_trace_options:
+  run: false # whether to compute query-by-committee uncertainty for the intensity trace
+  save_name: null # e.g. figures/qbc.pdf or null for plt.show()
+  trace_point: null # [w1, w3] in eV; null → peak of the earliest t2 frame
+  t2_values: [0, 510, 10] # population times for the trace (may differ from load_info.t2_values)
   batch_size: 32
   show_legend: true
   label_size: 21
