@@ -510,14 +510,8 @@ def plot2DES(
         figsize=(plt_width * len(t2s), plt_height * len(datasets)),
         sharex="col",
         sharey="row",
+        squeeze=False,
     )
-    # Ensure axs is always a 2D array for consistent indexing
-    if len(datasets) == 1 or len(t2s) == 1:
-        axs = np.array([[axs]])
-    elif len(datasets) == 1:
-        axs = axs[np.newaxis, :]
-    elif len(t2s) == 1:
-        axs = axs[:, np.newaxis]
 
     for row_idx, (name, axes, spectra) in enumerate(datasets):
         spectra = plotDetach(spectra).real
@@ -1305,7 +1299,7 @@ def main(cfg: OmegaConf) -> None:
             plot_options = qbc_trace_options,
             save_name = qbc_trace_save_name,
         )
-        
+
 
 if __name__ == "__main__":
     main()
