@@ -159,6 +159,7 @@ def linearSpectrumPlotInset(
     inset_pos: tuple[float, float, float, float] = (0.6, 0.4, 0.3, 0.3),
     inset_line_options: list[dict] | None = None,
     inset_ax_options: dict | None = None,
+    shift_legend: tuple[float, float] | None = None
     ) -> plt.Figure:
     """
     Plot linear spectra with optional inset. Supports multiple lines and custom styling.
@@ -193,7 +194,9 @@ def linearSpectrumPlotInset(
         List of dictionaries containing line styling options for each line in the inset plot.
     inset_ax_options : dict, optional
         Dictionary of axis options for the inset plot (e.g., labels, limits).
-    
+    shift_legend : tuple, optional
+        Shift the legend by the specified amount (x, y). Default is None.
+
     Returns
     -------
     fig : matplotlib.figure.Figure
@@ -272,6 +275,8 @@ def linearSpectrumPlotInset(
         if show_inset:
             if len(xs) > 2:
                 plt.legend(fontsize=label_size, bbox_to_anchor=(-0.25, 1.8), loc='upper left')
+            elif shift_legend is not None:
+                plt.legend(fontsize=label_size, bbox_to_anchor=(shift_legend[0], shift_legend[1]), loc="upper left")
             else:
                 plt.legend(fontsize=label_size, bbox_to_anchor=(0.2, 1.8), loc="upper left")
         else:
@@ -571,7 +576,6 @@ def getModelIntensityTrace(
     t2_values: torch.Tensor,
     trace_point: tuple[float, float] | None = None,
     batch_size: int = 32,
-    reference_axes: tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None = None,
     reference_data: MultidimSpectrum | None = None,
     ) -> np.ndarray:
     """
@@ -736,6 +740,63 @@ def getReferenceIntensityTrace(
     return reference_t2_values, intensity_trace
 
 
+def queryByCommittee(
+    loaded_dict: dict,
+    t2_values: torch.Tensor,
+    trace_point: tuple[float, float] | None = None,
+    batch_size: int = 32,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Compute the uncertainty of the intensity trace
+
+    Arguments
+    ---------
+    loaded_dict : dict
+        Dictionary containing the loaded models and reference data.
+    t2_values : torch.Tensor
+        Population times at which to compute the intensity trace.
+    trace_point : tuple of float or None, optional
+        (w1, w3) coordinates in eV at which to extract the trace. If None, uses the location of the maximum in the earliest time-point spectrum. Default is None.
+    batch_size : int, optional
+        Number of t2 values to process per batch. Default is 32.
+
+    Returns
+    -------
+    mean_trace : torch.Tensor
+        Mean intensity trace across the committee of models.
+    std_trace : torch.Tensor
+        Standard deviation of the intensity trace across the committee of models.
+    """
+    # Build a dummy model for current model
+    dummy_model = buildModel(loaded_dict["cfg"]["model"], loaded_dict["reference_data"])
+    dummy_model.freeze()
+    model_intensity_traces = list()
+    for i, version_info in tqdm(enumerate(loaded_dict["loaded_versions"]), total = len(loaded_dict["loaded_versions"])):
+        cur_spec_dens = loaded_dict["stacked_spec_dens"][i]
+        dummy_model.spectral_density = cur_spec_dens
+        cur_lineshape = spec_calc.lineshapeFromSpectralDensity(
+            spectral_density = cur_spec_dens,
+            spectral_density_axis = version_info["spectral_density_axis"],
+            time_axis = version_info["full_time_axis"]
+        )
+        dummy_model.lineshape = cur_lineshape
+        cur_wegav = version_info["wegav"]
+        dummy_model.wegav = torch.nn.Parameter(cur_wegav)
+        cur_trace = getModelIntensityTrace(
+            model = dummy_model,
+            cfg = loaded_dict["cfg"],
+            t2_values = t2_values,
+            trace_point = trace_point,
+            batch_size = batch_size,
+            reference_data = loaded_dict["reference_data"]
+        )
+        cur_trace = cur_trace / cur_trace[0] # Normalize to first value
+        model_intensity_traces.append(cur_trace)
+    model_intensity_traces = np.array(model_intensity_traces)
+    
+    return model_intensity_traces.mean(axis=0), model_intensity_traces.std(axis=0)
+
+
 # Loading helpers
 def filterRuns(run_dir: Path, filter_opts: dict[str, Any]) -> list[Path]:
     """Return version directories from run_dir that pass filter_opts."""
@@ -870,8 +931,9 @@ def loadMeanModel(
     filter_options: dict | None = None,
     domain: str = "wtw",
     device: torch.device = torch.device("cpu"),
-) -> dict:
+    ) -> dict:
     """Load and average a committee of models from run_dir, returning the mean model and data."""
+    assert domain.lower() in {"ttw", "wtw"}, f"Invalid domain: {domain}. Must be 'ttw' or 'wtw'."
     if filter_options is None:
         filter_options = {}
     run_dir = Path(run_dir)
@@ -948,45 +1010,32 @@ def loadMeanModel(
     }
 
 
-# Entry point
-@hydra.main(config_path="./", config_name="plot_cfg", version_base=None)
-def main(cfg: OmegaConf) -> None:
-    _configure_matplotlib()
+def runPlot2DES(
+    loaded_dicts: list[dict],
+    t2_values: torch.Tensor,
+    plot_options: dict,  
+    domain: str = "wtw",
+    save_name: str | None = None,
+    ) -> None:
+    """
+    Plot 2DES spectra for the loaded models at the given t2 values.
 
-    requested_device = cfg.get("device", "cuda")
-    if requested_device in {"cuda", "gpu"} and torch.cuda.is_available():
-        device = torch.device("cuda")
-    else:
-        device = torch.device("cpu")
-
-    run_info = cfg.load_info
-    t2_values = torch.tensor(run_info.t2_values)
-    filter_options = run_info.filter_options
-    filter_options = [
-        OmegaConf.to_container(filter_option, resolve=True)
-        for filter_option in filter_options
-    ]
-    assert len(filter_options) == len(run_info.run_dirs), "Number of filter options must match number of run directories."
-
-    linear_plot_options = OmegaConf.to_container(cfg.linear_plot_options, resolve=True)
-    multidim_plot_options = OmegaConf.to_container(cfg.multidim_plot_options, resolve=True)
-    linear_save_name = linear_plot_options.pop("save_name", None)
-    multidim_save_name = multidim_plot_options.pop("save_name", None)
-    intensity_trace_options = OmegaConf.to_container(cfg.intensity_trace_options, resolve=True)
-    intensity_trace_save_name = intensity_trace_options.pop("save_name", None)
-    domain = multidim_plot_options.pop("domain", "wtw")
-
-    if isinstance(run_info.run_dirs, (str, Path)):
-        run_info.run_dirs = [run_info.run_dirs]
-    loaded_dicts = [
-        loadMeanModel(run_dir, filter_options[i], domain=domain, device=device)
-        for i, run_dir in enumerate(run_info.run_dirs)
-    ]
-
-    # 2DES
-    lims_in_wn = multidim_plot_options.pop("lims_in_wn", False)
-    xlim = multidim_plot_options.get("xlim", (2.25, 4.25))
-    ylim = multidim_plot_options.get("ylim", (2.25, 4.25))
+    Arguments
+    ---------
+    loaded_dicts : list of dict
+        List of dictionaries containing loaded models and reference data.
+    t2_values : torch.Tensor
+        Population times at which to plot spectra.
+    plot_options : dict
+        Dictionary containing plotting options such as xlim, ylim, and lims_in_wn.
+    domain : str
+        Spectral domain, either 'ttw' (t1, t2, w3) or 'wtw' (w1, t2, w3). Default is 'wtw'.
+    save_name : str or None, optional
+        Filename to save the plot. If None, the plot will be shown instead of saved.
+    """
+    lims_in_wn = plot_options.pop("lims_in_wn", False)
+    xlim = plot_options.get("xlim", (2.25, 4.25))
+    ylim = plot_options.get("ylim", (2.25, 4.25))
     if lims_in_wn:
         xlim = np.array(xlim) / consts.eV_to_wn
         ylim = np.array(ylim) / consts.eV_to_wn
@@ -1004,24 +1053,36 @@ def main(cfg: OmegaConf) -> None:
             model_name = f"GMM {i+1}" if len(loaded_dicts) > 1 else "GMM",
         )
         # Replace save name with counter if multiple models are loaded
-        if multidim_save_name is not None:
+        if save_name is not None:
             if len(loaded_dicts) > 1:
-                save_name = Path(multidim_save_name).stem + f"_model_{i}.png"
+                save_name = Path(save_name).stem + f"_model_{i}.png"
             else:
-                save_name = multidim_save_name
-            _save_or_show(fig, save_name = save_name)
+                save_name = save_name
+            _save_or_show(fig, save_name)
 
-    # Spectral density + linear absorption inset
-    spec_dens_line_options = copyPlotSettings(LINEAR_LINES)
-    spec_dens_line_options[1]["label"] = "Mean $J(\\omega)$ (One $t_2$)"
-    spec_dens_line_options[2]["label"] = "Mean $J(\\omega)$ (Two $t_2$s)"
-    lin_abs_line_options = copyPlotSettings(LINEAR_LINES)
-    lin_abs_line_options[1]["label"] = "Mean $J(\\omega)$ (One $t_2$)"
-    lin_abs_line_options[2]["label"] = "Mean $J(\\omega)$ (Two $t_2$s)"
 
-    ref_spec_dens_x, ref_spec_dens_y = loaded_dict["ref_spec_dens"]
-    ref_lin_x, ref_lin_y = loaded_dict["ref_linear_absorption"]
+def runPlotSpecDensLinAbs(
+    loaded_dicts: list[dict],
+    plot_options: dict,
+    save_name: str | None = None,
+    ) -> None:
+    """
+    Plot the spectral density and linear absorption spectra for the loaded models.
 
+    Arguments
+    ---------
+    loaded_dicts : list of dict
+        List of dictionaries containing loaded models and reference data.
+    plot_options : dict
+        Dictionary containing plotting options such as xlim, ylim, and lims_in_wn.
+    save_name : str or None, optional
+        Filename to save the plot. If None, the plot will be shown instead of saved.
+    """
+
+    # Grab reference data from the first loaded dict
+    ref_spec_dens_x, ref_spec_dens_y = loaded_dicts[0]["ref_spec_dens"]
+    ref_lin_x, ref_lin_y = loaded_dicts[0]["ref_linear_absorption"]
+    # Get model data and convert to wavenumber units for plotting
     model_spec_dens_axes = [loaded_dict["model"].spectral_density_axis * consts.invfs_to_wn for loaded_dict in loaded_dicts]
     model_lins = [loaded_dict["mean_linear_absorption"] for loaded_dict in loaded_dicts]
     model_lin_xs, model_lin_ys = zip(*model_lins)
@@ -1030,28 +1091,44 @@ def main(cfg: OmegaConf) -> None:
     fig = linearSpectrumPlotInset(
         xs = [ref_spec_dens_x] + model_spec_dens_axes,
         ys = [ref_spec_dens_y] + [loaded_dict["model"].spectral_density.detach() for loaded_dict in loaded_dicts],
-        line_options = spec_dens_line_options,
-        ax_options = copyPlotSettings(SPEC_DENS_AX_OPTIONS),
-        show_inset = True,
-        show_legend = True,
         inset_xs = [ref_lin_x * consts.eV_to_kwn] + model_lin_xs,
         inset_ys = [ref_lin_y] + list(model_lin_ys),
-        inset_line_options = lin_abs_line_options,
-        inset_ax_options = copyPlotSettings(LINEAR_ABS_AX_OPTIONS),
+        **plot_options,
     )
-    _save_or_show(fig, linear_save_name)
+    _save_or_show(fig, save_name)
 
-    # Intensity trace
-    trace_point = intensity_trace_options["trace_point"]
-    t2_start, t2_stop, t2_step = intensity_trace_options["t2_values"]
+
+def runPlotIntensityTrace(
+    loaded_dicts: list[dict],
+    plot_options: dict,
+    domain: str = "wtw",
+    save_name: str | None = None,
+    ) -> None:
+    """
+    Plot the intensity trace for the loaded models.
+
+    Arguments
+    ---------
+    loaded_dicts : list of dict
+        List of dictionaries containing loaded models and reference data.
+    plot_options : dict
+        Dictionary containing plotting options such as t2_values, trace_point, and batch_size.
+    domain : str
+        Spectral domain, either 'ttw' (t1, t2, w3) or 'wtw' (w1, t2, w3). Default is 'wtw'.
+    save_name : str or None, optional
+        Filename to save the plot. If None, the plot will be shown instead of saved.
+    """
+    trace_point = plot_options.pop("trace_point", None)
+    t2_start, t2_stop, t2_step = plot_options.pop("t2_values")
     trace_t2_values = torch.arange(t2_start, t2_stop, t2_step)
+    batch_size = plot_options.pop("batch_size", 32)
     reference_t2_values, reference_trace = getReferenceIntensityTrace(
         ref_spectra = loaded_dicts[0]["reference_data"],
         cfg = loaded_dicts[0]["cfg"],
         t2_values = trace_t2_values,
         domain = domain,
         trace_point = trace_point,
-        batch_size = intensity_trace_options.get("batch_size", 32),
+        batch_size = batch_size,
     )
     model_traces = [
         getModelIntensityTrace(
@@ -1059,8 +1136,7 @@ def main(cfg: OmegaConf) -> None:
             cfg = loaded_dict["cfg"],
             t2_values = trace_t2_values,
             trace_point = trace_point,
-            batch_size = intensity_trace_options.get("batch_size", 32),
-            reference_axes = loaded_dict["reference_data"].getOrderedAxes(),
+            batch_size = batch_size,
             reference_data = loaded_dict["reference_data"],
         )
         for loaded_dict in loaded_dicts
@@ -1085,13 +1161,151 @@ def main(cfg: OmegaConf) -> None:
             "ylim": (0, "max+10%"),
         },
         show_inset = False,
-        show_legend = intensity_trace_options.get("show_legend", True),
-        label_size = intensity_trace_options.get("label_size", 21),
-        tick_size = intensity_trace_options.get("tick_size", 15),
-        fig_size = intensity_trace_options.get("fig_size", (10, 7.5)),
+        **plot_options,
     )
-    _save_or_show(fig, intensity_trace_save_name)
+    _save_or_show(fig, save_name)
 
+
+def runPlotQBCTrace(
+    loaded_dicts: list[dict],
+    plot_options: dict,
+    save_name: str | None = None,  
+    ) -> None:
+    """
+    Plot the QbC trace for the loaded models.
+
+    Arguments
+    ---------
+    loaded_dicts : list of dict
+        List of dictionaries containing loaded models and reference data.
+    plot_options : dict
+        Dictionary containing plotting options such as t2_values, trace_point, and batch_size.
+    save_name : str or None, optional
+        Filename to save the plot. If None, the plot will be shown instead of saved.
+    """
+    trace_point = plot_options.pop("trace_point", None)
+    t2_start, t2_stop, t2_step = plot_options.pop("t2_values")
+    trace_t2_values = torch.arange(t2_start, t2_stop, t2_step)
+
+    first_t2 = int(trace_t2_values[0].item())
+    _itmie = lambda t2: r"$I_{max}^{[t_2=" + str(t2) + r"]}$"
+    trace_ylabel = f"{_itmie(first_t2)}$(t_2)$ / {_itmie(first_t2)}$({first_t2})$"
+
+    trace_mean, trace_std = queryByCommittee(
+        loaded_dict = loaded_dicts[-1], # Use last loaded dict for QbC
+        t2_values = trace_t2_values,
+        trace_point = trace_point,
+        batch_size = plot_options.pop("batch_size", 32),
+    )
+    upper_std = trace_mean + trace_std
+    lower_std = trace_mean - trace_std
+
+    trace_line_options = copyPlotSettings(LINEAR_LINES)
+    trace_line_options[0]["label"] = "Trace Mean"
+    trace_line_options[0]["style"] = "line"
+    trace_line_options[0]["color"] = "C1"
+    trace_line_options[1]["label"] = "$\pm$ 1 SD"
+    trace_line_options[1]["style"] = "shaded"
+    trace_line_options[1]["color"] = "C1"
+    trace_line_options[1]["alpha"] = 0.3
+    trace_line_options[1]["y2"] = lower_std
+
+    fig = linearSpectrumPlotInset(
+        xs = [trace_t2_values] * 2,
+        ys = [trace_mean, upper_std],
+        line_options = trace_line_options,
+        ax_options = {
+            "xlabel": "$t_2$ (fs)",
+            "ylabel": trace_ylabel,
+            "xlim": (float(trace_t2_values.min()), float(trace_t2_values.max())),
+            "ylim": (0, "max+10%"),
+        },
+        show_inset = False,
+        **plot_options,
+    )
+    # Add vertical line at max std value
+    ax = fig.gca()
+    max_std_t2_idx = np.argmax(trace_std)
+    max_std_t2 = trace_t2_values[max_std_t2_idx].item()
+    ax.axvline(x=max_std_t2, color="black", linestyle=":", label=f"Max SD ($t_2={max_std_t2:.0f}$ fs)")
+    ax.legend()
+    _save_or_show(fig, save_name)
+
+
+# Entry point
+@hydra.main(config_path="./", config_name="plot_cfg", version_base=None)
+def main(cfg: OmegaConf) -> None:
+    _configure_matplotlib()
+
+    requested_device = cfg.get("device", "cuda")
+    if requested_device in {"cuda", "gpu"} and torch.cuda.is_available():
+        device = torch.device("cuda")
+    else:
+        device = torch.device("cpu")
+
+    run_info = cfg.load_info
+    t2_values = torch.tensor(run_info.t2_values)
+    filter_options = run_info.filter_options
+    filter_options = [
+        OmegaConf.to_container(filter_option, resolve=True)
+        for filter_option in filter_options
+    ]
+    assert len(filter_options) == len(run_info.run_dirs), "Number of filter options must match number of run directories."
+
+    # Grab options, save names, and domain
+    linear_plot_options = OmegaConf.to_container(cfg.linear_plot_options, resolve=True)
+    multidim_plot_options = OmegaConf.to_container(cfg.multidim_plot_options, resolve=True)
+    linear_save_name = linear_plot_options.pop("save_name", None)
+    multidim_save_name = multidim_plot_options.pop("save_name", None)
+    intensity_trace_options = OmegaConf.to_container(cfg.intensity_trace_options, resolve=True)
+    intensity_trace_save_name = intensity_trace_options.pop("save_name", None)
+    qbc_trace_options = OmegaConf.to_container(cfg.qbc_trace_options, resolve=True)
+    qbc_trace_save_name = qbc_trace_options.pop("save_name", None)
+    domain = multidim_plot_options.pop("domain", "wtw")
+
+    # Convert to list, since that is what is expected
+    if isinstance(run_info.run_dirs, (str, Path)):
+        run_info.run_dirs = [run_info.run_dirs]
+    loaded_dicts = [
+        loadMeanModel(run_dir, filter_options[i], domain=domain, device=device)
+        for i, run_dir in enumerate(run_info.run_dirs)
+    ]
+
+    # 2DES
+    if multidim_plot_options.pop("run"):
+        runPlot2DES(
+            loaded_dicts = loaded_dicts,
+            t2_values = t2_values,
+            plot_options = multidim_plot_options,
+            domain = domain,
+            save_name = multidim_save_name,
+        )
+
+    # Spectral density + linear absorption inset
+    if linear_plot_options.pop("run"):
+        runPlotSpecDensLinAbs(
+            loaded_dicts = loaded_dicts,
+            plot_options = linear_plot_options,
+            save_name = linear_save_name,
+        )
+
+    # Intensity trace
+    if intensity_trace_options.pop("run"):
+        runPlotIntensityTrace(
+            loaded_dicts = loaded_dicts,
+            plot_options = intensity_trace_options,
+            domain = domain,
+            save_name = intensity_trace_save_name,
+        )
+
+    # QbC
+    if qbc_trace_options.pop("run"):
+        runPlotQBCTrace(
+            loaded_dicts = loaded_dicts,
+            plot_options = qbc_trace_options,
+            save_name = qbc_trace_save_name,
+        )
+        
 
 if __name__ == "__main__":
     main()
